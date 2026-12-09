@@ -27,6 +27,15 @@ provider "aws" {
 
   # Guards against running with a profile for the other environment's account.
   allowed_account_ids = [var.aws_account_id]
+
+  # Applied to every resource that supports tags, for cost allocation and filtering.
+  default_tags {
+    tags = {
+      Project     = var.project
+      Environment = var.environment
+      ManagedBy   = "terraform"
+    }
+  }
 }
 
 variable "region" {

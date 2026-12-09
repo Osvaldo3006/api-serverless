@@ -11,6 +11,7 @@ provider "aws" {
     tags = {
       Project     = var.project
       Environment = local.environment
+      ManagedBy   = "terraform"
     }
   }
 }

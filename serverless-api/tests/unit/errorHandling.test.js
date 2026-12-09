@@ -1,4 +1,5 @@
 const request = require("supertest");
+const bcrypt = require("bcryptjs");
 const { UniqueConstraintError, ValidationError } = require("sequelize");
 
 jest.mock("../../src/repositories/userRepository");
@@ -55,5 +56,31 @@ describe("error handling", () => {
         const res = await request(app).post("/user").send(newUser);
         expect(res.status).toBe(400);
         expect(res.body.Message).toBe("The given Username already exists.");
+    });
+
+    describe("losing a SKU race against the UNIQUE index answers 400", () => {
+        const owner = { id: 1, password: bcrypt.hashSync("secret", 4) };
+        const auth = `Basic ${Buffer.from("jane@example.com:secret").toString("base64")}`;
+        const productBody = { name: "Chair", description: "Wood", sku: "SKU-1", manufacturer: "Acme", quantity: 5 };
+
+        beforeEach(() => {
+            userRepository.findByUsername.mockResolvedValue(owner);
+            productRepository.findBySku.mockResolvedValue(null);
+        });
+
+        test("on create", async () => {
+            productRepository.create.mockRejectedValue(new UniqueConstraintError({}));
+            const res = await request(app).post("/product").set("Authorization", auth).send(productBody);
+            expect(res.status).toBe(400);
+            expect(res.body.Message).toBe("The given SKU is already taken.");
+        });
+
+        test("on update", async () => {
+            productRepository.findById.mockResolvedValue({ id: 1, owner_user_id: owner.id });
+            productRepository.update.mockRejectedValue(new UniqueConstraintError({}));
+            const res = await request(app).patch("/product/1").set("Authorization", auth).send({ sku: "SKU-1" });
+            expect(res.status).toBe(400);
+            expect(res.body.Message).toBe("The given SKU is already taken.");
+        });
     });
 });

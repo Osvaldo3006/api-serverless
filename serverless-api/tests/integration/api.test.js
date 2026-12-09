@@ -2,11 +2,13 @@
 // DB_USERNAME must be able to create tables and users. S3 is mocked.
 require("dotenv").config();
 const request = require("supertest");
+const { UniqueConstraintError } = require("sequelize");
 
 jest.mock("../../src/services/imageStorage");
 const imageStorage = require("../../src/services/imageStorage");
 const { runMigrations, provisionAppUser } = require("../../src/config/migrator");
 const { getSequelize, createSequelize } = require("../../src/config/database");
+const { getModels } = require("../../src/models");
 const app = require("../../src/app");
 
 const suffix = Date.now();
@@ -98,6 +100,10 @@ describe("API flow", () => {
         const repeated = await request(app).post("/product").set("Authorization", auth).send(productBody);
         expect(repeated.status).toBe(400);
         expect(repeated.body.Message).toBe("The given SKU is already taken.");
+
+        // The UNIQUE index rejects a duplicate even without the controller's lookup.
+        const { Product } = await getModels();
+        await expect(Product.create({ ...productBody, owner_user_id: userId })).rejects.toThrow(UniqueConstraintError);
     });
 
     test("uploads, lists and deletes an image", async () => {

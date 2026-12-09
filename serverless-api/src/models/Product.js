@@ -16,7 +16,8 @@ module.exports = (sequelize) => sequelize.define("products", {
     },
     sku: {
         type: DataTypes.STRING,
-        allowNull: false
+        allowNull: false,
+        unique: "products_sku_unique"
     },
     manufacturer: {
         type: DataTypes.STRING,

@@ -56,7 +56,7 @@ Compress-Archive -Force -Path index.js, migrate.js, package.json, src, migration
 
 Request flow: `index.js` (`serverless-http` when `ENVIRONMENT=lambda`, otherwise `app.listen`) → `src/app.js` → `src/routes/index.js` → middleware → controllers → repositories → Sequelize models.
 
-- **Routes are the source of truth for the API.** They are mounted at `/`, with no `/v1` prefix. The endpoint list in `README.md` is out of date. Each path also needs a `router.all(..., methodNotAllowed)` entry so unsupported verbs return 405 instead of 404. Order matters: real routes come first, then the 405 entries, then the `router.all("/{*splat}")` 404 catch-all (Express 5 requires named wildcards, so a bare `"*"` throws at startup). A route registered after the catch-all is never reached.
+- **Routes are the source of truth for the API.** They are mounted at `/`, with no `/v1` prefix. Keep the endpoint table in `README.md` in step with them. Each path also needs a `router.all(..., methodNotAllowed)` entry so unsupported verbs return 405 instead of 404. Order matters: real routes come first, then the 405 entries, then the `router.all("/{*splat}")` 404 catch-all (Express 5 requires named wildcards, so a bare `"*"` throws at startup). A route registered after the catch-all is never reached.
 - **Auth is HTTP Basic, checked on each request** against the bcrypt hash in the database (no sessions or tokens). Public routes: `GET /healthz`, `POST /user`, `GET /product/:productId`. `authenticate` sets `req.user`. Product and image routes then use `requireOwnedProduct(message)` for ownership checks.
 - **Errors:** wrap async handlers in `asyncHandler` so failures reach `middleware/errorHandler.js`, which maps them to the `{ Status, Message }` response shape.
 - **Lazy, cached database access:** `getSequelize()` and `getModels()` cache a promise across warm Lambda invocations and clear it on failure so the next request retries. Importing `src/app` doesn't touch the database, which is why unit tests can run by mocking repositories with `jest.mock`.
@@ -96,16 +96,3 @@ Written but never run: there is no AWS account, so it is checked only by `terraf
 - Rollback: bootstrap creates a versioned artifacts bucket with one key per environment (`<env>/function.zip`). After each apply, a smoke test through the custom domain requires `GET /healthz` to return 200 and `GET /product/0` to return 404, which needs the API Lambda to reach Aurora. A deploy uploads the zip only if the smoke test passes and its SHA-256 changed. A package that fails stays deployed but is not kept, so a rollback compares against the API Lambda's code hash: `previous` is the newest kept package other than the one running. The lifecycle rule keeps the current version and the 2 previous ones, and expires older versions 60 days after they stop being current. Each uploaded zip gets a GitHub artifact attestation (`actions/attest`), and a rollback runs `gh attestation verify` against `deploy.yml`, `main` and the package's commit, because anyone who can write to the bucket can replace a zip and its metadata together. The deploy role is denied deleting objects or versions and changing the bucket's versioning, lifecycle or policy, so a compromised run can't erase the rollback history. The same applies to the state bucket, except that the role can still overwrite the state and delete the lock file, so a bad state can be restored from an earlier version. A rollback restores the Lambda code only, not infrastructure or database schema, so migrations must be backward compatible (expand/contract).
 - No stored AWS keys. The workflow must not print `terraform output` or plans to the logs, since they can expose the account ID and resource ARNs.
 
-## Planned work
-
-Done one at a time, in the order listed, each only after the user approves it. Remove items from this list as they merge.
-
-The goal is a portfolio project that shows good security, infrastructure structure and network design without overengineering. Hardening comes first, so CI scanners and the README describe the final state.
-
-- **D9, README rewrite:**
-  - State plainly that nothing has been deployed and the CD workflow has never run.
-  - Fix the outdated endpoint list and keep credit to the original author.
-  - Add the architecture diagram and a short section on security decisions.
-  - Explain the throttling limits and the API Lambda's reserved concurrency: both are placeholders, not based on measured traffic. Throttling is global to the stage rather than per client, and reserved concurrency caps Aurora connections but can fail to apply on accounts with a low concurrency quota.
-  - List what was left out on purpose as next steps for real production: NAT Gateway, WAF, Cognito, automatic secret rotation, multi-region, VPC Flow Logs and X-Ray.
-- **Open question:** whether to add `UNIQUE` on `sku`, which has the same race condition as `username`.
